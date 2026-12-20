@@ -1,0 +1,15 @@
+# versions used for the paper
+torch==2.14.0
+torchvision==0.29.0
+transformers==5.17.0
+peft==0.21.0
+accelerate==1.15.0
+safetensors==0.8.0
+flash-linear-attention==0.5.2   # fast kernels for the 24 Gated DeltaNet layers of Qwen3.5
+numpy==2.4.6
+opencv-python-headless==5.0.0.93
+pillow==12.3.0
+# data preparation only (data/*.py)
+pyarrow
+imageio-ffmpeg==0.6.0
+playwright                      # then: playwright install chromium
