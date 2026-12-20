@@ -12,4 +12,4 @@ pillow==12.3.0
 # data preparation only (data/*.py)
 pyarrow
 imageio-ffmpeg==0.6.0
-playwright                      # then: playwright install chromium
+playwright==1.64.0               # then: playwright install chromium

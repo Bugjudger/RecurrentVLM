@@ -134,15 +134,15 @@ python data/build_met.py --parquet_dir $DATA/met_bench_shell/hf --out $DATA/met_
 
 **VET-Bench training videos and Cup×16.** Both come from the official VET-Bench generator. Put `cup.html` and
 `card.html` of [liutiedong/shellgame](https://github.com/liutiedong/shellgame) (commit 985ab6b) into `vet_generator/`,
-then export (headless Chromium, CPU only; every batch is seeded). We used 300-355 cup and 150-175 card videos per
-number of swaps:
+then export (headless Chromium, CPU only). The batches and their seeds are fixed in the script, so this exports the
+same games as ours: 2,680 cup and 1,320 card training videos, and the 100 Cup×16 videos. The 17 runs can go in parallel:
 
 ```sh
 for S in 1 2 3 4 5 6 7 8; do
-  python data/gen_vet_videos.py --generator_dir vet_generator --split train --task cup  --swaps $S --n 330 --out $DATA/vetbench_train
-  python data/gen_vet_videos.py --generator_dir vet_generator --split train --task card --swaps $S --n 165 --out $DATA/vetbench_train
+  python data/gen_vet_videos.py --generator_dir vet_generator --split train --task cup  --swaps $S --out $DATA/vetbench_train
+  python data/gen_vet_videos.py --generator_dir vet_generator --split train --task card --swaps $S --out $DATA/vetbench_train
 done
-python data/gen_vet_videos.py --generator_dir vet_generator --split long --task cup --swaps 16 --n 100 --batch 5 --out $DATA/vetbench_long/cup16
+python data/gen_vet_videos.py --generator_dir vet_generator --split long --out $DATA/vetbench_long/cup16
 ```
 
 ## Evaluation

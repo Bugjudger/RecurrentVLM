@@ -2,16 +2,17 @@
 commit 985ab6b) in headless Chromium, with the settings of the VET-Bench test set (3 objects, 2 s per swap, 640x480,
 30 fps, no scene randomization). Math.random is replaced by a seeded mulberry32, so every video is reproducible.
 
-  --split train : 1-8 swaps, the training videos (seeds 7,000,000 + 1000*S + batch, disjoint from the test seeds);
-                  writes <out>/<task>/videos/*.mp4 and <out>/<task>/part_s<S>_b<batch>.json with the per-swap positions
-                  that data.VETTrain turns into frame-wise labels.
-  --split long  : longer cup games for testing (Cup x16: --swaps 16 --n 100), writes <out>/videos/*.mp4 and <out>/QA.json
-                  in the VET-Bench QA format.
+  --split train : the training videos of one task and one number of swaps (1-8); writes <out>/<task>/videos/*.mp4 and
+                  <out>/<task>/part_s<S>_b<batch>.json with the per-swap positions that data.VETTrain turns into
+                  frame-wise labels. All 16 runs together: 2,680 cup and 1,320 card videos.
+  --split long  : Cup x16, the 100 test videos with 16 swaps; writes <out>/videos/*.mp4 and <out>/QA.json in the
+                  VET-Bench QA format.
 
-Paper setup: train  cup S=1..8 (300-355 videos each), card S=1..8 (150-175 each);  long  cup S=16, 100 videos.
-  python data/gen_vet_videos.py --generator_dir vet_generator --split train --task cup --swaps 3 --n 330 --out $DATA/vetbench_train
-  python data/gen_vet_videos.py --generator_dir vet_generator --split long --task cup --swaps 16 --n 100 --batch 5 --out $DATA/vetbench_long/cup16
-Needs: pip install playwright && playwright install chromium
+The batches and their seeds are those of the paper, so the same games are exported. Runs of different tasks / swaps can
+go in parallel; a run that is started again skips the batches it already wrote.
+  python data/gen_vet_videos.py --generator_dir vet_generator --split train --task cup --swaps 3 --out $DATA/vetbench_train
+  python data/gen_vet_videos.py --generator_dir vet_generator --split long --out $DATA/vetbench_long/cup16
+Needs: pip install playwright==1.64.0 && playwright install chromium
 """
 import argparse
 import functools
@@ -41,6 +42,11 @@ SETUP = """([s, n]) => {
   return document.getElementById('anim-swaps-val').textContent; }"""
 # timeline of the generator, used for frame-wise labels: ball hidden / queen face down at shuffle_start, then one swap per cycle
 TIMING = {'cup': dict(shuffle_start=1900, cycle=2000, dur=2000), 'card': dict(shuffle_start=1300, cycle=2050, dur=2000)}
+# Batches of the paper, one seed per batch. Training: batches 0, 1, ... of 25 videos and, for longer games, batches
+# 100, 101, ... of 5 videos, seed 7,000,000 + 1000 * swaps + batch (+ 500 for cards). Cup x16: 20 batches of 5 videos.
+MAIN = {'cup': 12, 'card': 6}
+EXTRA = {'cup': {3: 6, 4: 6, 5: 11, 6: 11, 7: 11, 8: 11}, 'card': {3: 3, 4: 3, 5: 3, 6: 5, 7: 5, 8: 5}}
+LONG_SEED = 20261116
 QUESTION = ('Which cup contains the ball at the end of the video?\n(A) Left\n(B) Middle\n(C) Right\n'
             'Output your final answer (A, B, or C) in the format: $\\boxed{<option>}$.')
 
@@ -92,29 +98,29 @@ def main():
     ap.add_argument('--generator_dir', required=True, help='folder with cup.html and card.html')
     ap.add_argument('--split', required=True, choices=['train', 'long'])
     ap.add_argument('--task', default='cup', choices=['cup', 'card'])
-    ap.add_argument('--swaps', type=int, required=True)
-    ap.add_argument('--n', type=int, default=300)
-    ap.add_argument('--batch', type=int, default=25)
-    ap.add_argument('--seed0', type=int, default=20261116, help='--split long: seed of batch 0 (Cup x16 of the paper: 20261116)')
+    ap.add_argument('--swaps', type=int, default=16, help='--split train: 1-8')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
+    if a.split == 'train':
+        batches = [(b, 25) for b in range(MAIN[a.task])] + [(100 + b, 5) for b in range(EXTRA[a.task].get(a.swaps, 0))]
+    else:
+        batches = [(b, 5) for b in range(20)]
     root = os.path.join(a.out, a.task) if a.split == 'train' else a.out
     vdir = os.path.join(root, 'videos')
     os.makedirs(vdir, exist_ok=True)
     port = serve(os.path.abspath(a.generator_dir))
     with sync_playwright() as p:
         browser = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-        for b in range((a.n + a.batch - 1) // a.batch):
+        for b, cnt in batches:
             part = os.path.join(root, f'part_s{a.swaps}_b{b:03d}.json' if a.split == 'train' else f'part_{b:03d}.json')
             if os.path.exists(part):
                 continue
-            cnt = min(a.batch, a.n - b * a.batch)
-            seed = (7_000_000 + 1000 * a.swaps + b + (500 if a.task == 'card' else 0)) if a.split == 'train' else a.seed0 + b
+            seed = (7_000_000 + 1000 * a.swaps + b + (500 if a.task == 'card' else 0)) if a.split == 'train' else LONG_SEED + b
             t0 = time.time()
             z = export_batch(browser, port, a.task, seed, a.swaps, cnt)
             rows = []
             for k, m in enumerate(json.loads(z.read(f'{a.task}.json'))):
-                name = f'{a.task}{a.swaps}_{b * a.batch + k:04d}.mp4'
+                name = f'{a.task}{a.swaps}_{b * cnt + k:04d}.mp4'
                 open(os.path.join(vdir, name), 'wb').write(z.read(m['video']))
                 assert m['game_settings']['swap_count'] == a.swaps and len(m['intermediate']) == a.swaps
                 if a.split == 'train':
