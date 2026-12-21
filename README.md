@@ -1,6 +1,6 @@
 # RecurrentVLM: Recurrent Vision Language Models Solve the Shell Game
 
-Dingqiang Ye, Jiacong Xu, Wen Zhang, Yiqun Mei, Vishal M. Patel
+[Dingqiang Ye](https://bugjudger.github.io/), [Jiacong Xu](https://www.jiacongxu.net/), [Wen Zhang](https://kkwenz.github.io/), [Yiqun Mei](https://yiqunmei.net/), [Vishal M. Patel](https://engineering.jhu.edu/faculty/vishal-patel/)
 
 **Official Implementation**
 
